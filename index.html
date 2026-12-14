@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cotizador de Transporte - Inversiones Braco SpA</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF y html2canvas para generación de PDF sin recortes -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- SDKs de Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+  <style>
+    /* Estilos personalizados para legibilidad y acabado */
+    .bg-braco-navy { background-color: #002B49; }
+    .text-braco-navy { color: #002B49; }
+    .border-braco-navy { border-color: #002B49; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen pb-12">
+
+  <!-- CONFIGURACIÓN DE FIREBASE EN LA NUBE -->
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyCCKKnFURDjBxCPkWsrvh_KNUnXxIJ-_5E",
+      authDomain: "cotizaciones-braco.firebaseapp.com",
+      projectId: "cotizaciones-braco",
+      storageBucket: "cotizaciones-braco.firebasestorage.app",
+      messagingSenderId: "324344479420",
+      appId: "1:324344479420:web:744107cbc73390792fdab9"
+    };
+
+    let db = null;
+    try { firebase.initializeApp(firebaseConfig); db = firebase.firestore(); } catch (e) { console.error(e); }
+  </script>
+
+  <!-- BARRA SUPERIOR Y NAVEGACIÓN -->
+  <header class="bg-slate-900 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
+      
+      <!-- LOGO Y TÍTULO DE LA EMPRESA -->
+      <div class="flex items-center gap-3">
+        <div class="bg-white p-1 rounded-xl flex items-center justify-center relative">
+          <img 
+            id="headerLogo" 
+            src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22180%22 height=%2280%22%3E%3Ctext x=%2210%22 y=%2250%22 font-size=%2230%22 fill=%22%23002B49%22%3EBRACO%3C/text%3E%3C/svg%3E" 
+            alt="Logo Inversiones Braco SpA" 
+            class="h-12 w-auto object-contain rounded-lg"
+          />
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl font-bold tracking-tight text-white">INVERSIONES BRACO SPA</h1>
+            <label class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold px-2 py-1 rounded shadow transition-all">
+              📷 Cargar Logo
+              <input type="file" id="logoUploader" accept="image/*" class="hidden" onchange="handleLogoUpload(event)" />
+            </label>
+          </div>
+          <p class="text-xs text-slate-400">RUT: 78.261.589-0 | Cotizador Sincronizado en Nube ☁️</p>
+        </div>
+      </div>
+
+      <!-- Menú de 3 Pestañas -->
+      <nav class="flex bg-slate-800 p-1 rounded-xl gap-1">
+        <button id="tabBtn1" onclick="switchTab(1)" class="px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white shadow transition-all">
+          🧮 1. Calculadora Costos
+        </button>
+        <button id="tabBtn2" onclick="switchTab(2)" class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-300 hover:text-white transition-all">
+          📄 2. Cotización Cliente
+        </button>
+        <button id="tabBtn3" onclick="switchTab(3)" class="px-4 py-2 text-xs font-semibold rounded-lg text-slate-300 hover:text-white transition-all">
+          👥 3. Historial y Clientes
+        </button>
+      </nav>
+
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- PESTAÑA 1: CALCULADORA DE COSTOS -->
+    <div id="tab1" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 space-y-5">
+          
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+            <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              Encabezado de la Cotización
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">N° Cotización</label>
+                <input id="quoteNum" type="text" value="0001" class="w-full px-3 py-2 border rounded-lg text-sm font-bold text-blue-900" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Cliente / Empresa</label>
+                <input id="clientName" type="text" placeholder="Ej: Agrícola del Maipo" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">RUT Cliente</label>
+                <input id="clientRut" type="text" placeholder="Ej: 76.543.210-9" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              Ruta y Puntos del Viaje
+            </h2>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Origen</label>
+              <input id="origin" type="text" placeholder="Ej: Puerto San Antonio" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+            </div>
+            <div id="waypointsList" class="space-y-2"></div>
+            <button onclick="addWaypoint()" class="text-xs text-blue-600 font-semibold hover:underline flex items-center gap-1">+ Agregar Parada Intermedia</button>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Destino Final</label>
+              <input id="destination" type="text" placeholder="Ej: Curicó" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Descripción del Servicio</label>
+              <textarea id="serviceDesc" rows="2" placeholder="Ej: Servicio de transporte de flete especializado..." class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()"></textarea>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              Tarifa por Kilómetro y Parámetros
+            </h2>
+            <div class="bg-blue-50 p-4 rounded-xl border border-blue-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-blue-900 mb-1">KM Totales Recorridos</label>
+                <input id="distanceKm" type="number" value="180" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm font-bold text-blue-900 bg-white" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-blue-900 mb-1">Precio Total de Cobro ($ / KM)</label>
+                <input id="pricePerKm" type="number" value="2500" class="w-full px-3 py-2 border border-blue-300 rounded-lg text-sm font-bold text-emerald-700 bg-white" oninput="saveAndCalculate()" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Consumo (km/L)</label>
+                <input id="efficiency" type="number" step="0.1" value="3.5" class="w-full px-2.5 py-1.5 border rounded-lg text-xs" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Diesel ($/L)</label>
+                <input id="fuelPrice" type="number" value="1150" class="w-full px-2.5 py-1.5 border rounded-lg text-xs" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Mantención ($/km)</label>
+                <input id="maintKm" type="number" value="120" class="w-full px-2.5 py-1.5 border rounded-lg text-xs" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 mb-1">Pago Chofer ($)</label>
+                <input id="driverCost" type="number" value="40000" class="w-full px-2.5 py-1.5 border rounded-lg text-xs" oninput="saveAndCalculate()" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Peajes / Autopistas Total ($)</label>
+                <input id="tollsCost" type="number" value="18000" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1 text-slate-700 font-bold">Ajuste Manual Neto ($ CLP)</label>
+                <input id="manualNetPrice" type="number" placeholder="Opcional para fijar valor neto" class="w-full px-3 py-2 border rounded-lg text-sm font-bold text-blue-900 bg-slate-50" oninput="saveAndCalculate(true)" />
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+            <h2 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+              Condición Comercial
+            </h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Condición de Pago</label>
+                <select id="paymentTerms" class="w-full px-3 py-2 border rounded-lg text-sm bg-white" onchange="saveAndCalculate()">
+                  <option value="Crédito 30 Días">Crédito 30 Días</option>
+                  <option value="Crédito 15 Días">Crédito 15 Días</option>
+                  <option value="Contado / Transferencia">Contado / Transferencia</option>
+                  <option value="50% Anticipo - 50% Entrega">50% Anticipo - 50% Entrega</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Validez de la Oferta</label>
+                <input id="validityDays" type="text" value="5 Días hábiles" class="w-full px-3 py-2 border rounded-lg text-sm" oninput="saveAndCalculate()" />
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-slate-900 text-white p-6 rounded-2xl shadow-lg space-y-4 sticky top-6">
+            <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Desglose Interno del Viaje</h3>
+            
+            <div class="space-y-2 text-xs">
+              <div class="flex justify-between border-b border-slate-800 pb-1.5"><span class="text-slate-400">Combustible Est.:</span><span id="resFuelCost" class="font-semibold text-slate-200">$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5"><span class="text-slate-400">Mantenimiento Est.:</span><span id="resMaintCost" class="font-semibold text-slate-200">$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5"><span class="text-slate-400">Chofer + Peajes:</span><span id="resDriverTolls" class="font-semibold text-slate-200">$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5 text-amber-400 font-bold"><span>Costo Total Operativo:</span><span id="resTotalCost">$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5 text-emerald-400 font-bold"><span>Ganancia Líquida Braco:</span><span id="resProfit">+$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5 text-blue-300 font-bold pt-1 text-sm"><span>VALOR NETO TOTAL:</span><span id="resNet">$0 CLP</span></div>
+              <div class="flex justify-between border-b border-slate-800 pb-1.5 text-slate-400"><span>I.V.A. (19%):</span><span id="resIva">$0 CLP</span></div>
+              <div class="flex justify-between pt-2 text-base font-extrabold text-emerald-400"><span>TOTAL BRUTO A COBRAR:</span><span id="resGross">$0 CLP</span></div>
+            </div>
+
+            <div class="pt-2 space-y-2">
+              <p id="cloudStatus" class="text-xs text-slate-300" role="status">Conectando con Firebase…</p><button id="saveCloudBtn" onclick="saveQuoteToCloud()" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow flex items-center justify-center gap-2">
+                ☁️ Guardar Cotización en la Nube
+              </button>
+              <button onclick="newQuote()" class="w-full py-2 bg-slate-700 rounded-xl text-xs font-bold">+ Nueva cotización</button><button onclick="duplicateQuote()" class="w-full py-2 bg-slate-700 rounded-xl text-xs">Duplicar cotización actual</button><button onclick="switchTab(2)" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold rounded-xl text-xs border border-slate-700 flex items-center justify-center gap-2">
+                👁️ Ver Cotización Formal
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- PESTAÑA 2: COTIZACIÓN FORMAL CLIENTE -->
+    <div id="tab2" class="hidden space-y-4">
+      
+      <!-- CONTENEDOR VISUAL DE LA COTIZACIÓN -->
+      <div id="quotePaper" class="bg-white p-8 md:p-10 rounded-2xl shadow-md border border-slate-200 max-w-4xl mx-auto my-0">
+        
+        <!-- ENCABEZADO CON LOGO AMPLIO Y NÍTIDO -->
+        <div class="flex justify-between items-start border-b-2 border-[#002B49] pb-6 mb-6">
+          <div class="flex items-center gap-5">
+            <img id="paperLogo" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22180%22 height=%2280%22%3E%3Ctext x=%2210%22 y=%2250%22 font-size=%2230%22 fill=%22%23002B49%22%3EBRACO%3C/text%3E%3C/svg%3E" alt="Inversiones Braco SpA" class="h-20 w-auto object-contain max-w-[240px]" />
+            <div>
+              <h2 class="text-xl font-extrabold text-[#002B49] tracking-tight">INVERSIONES BRACO SPA</h2>
+              <p class="text-xs font-bold text-slate-700">RUT: 78.261.589-0</p>
+              <p class="text-xs text-slate-500">Transporte de Carga General y Especializada</p>
+            </div>
+          </div>
+
+          <div class="text-right">
+            <span class="inline-block px-3 py-1 bg-[#002B49] text-white font-bold text-xs rounded-md">COTIZACIÓN</span>
+            <p id="dispQuoteNum" class="text-base font-extrabold text-[#002B49] mt-1">N° 0001</p>
+            <p id="dispDate" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+        </div>
+
+        <!-- DATOS CLIENTE -->
+        <div class="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 mb-6 text-xs">
+          <div>
+            <p class="font-bold text-slate-400 uppercase tracking-wider text-[10px]">CLIENTE / RAZÓN SOCIAL</p>
+            <p id="dispClientName" class="font-bold text-slate-900 text-sm mt-0.5">Por definir</p>
+          </div>
+          <div>
+            <p class="font-bold text-slate-400 uppercase tracking-wider text-[10px]">RUT CLIENTE</p>
+            <p id="dispClientRut" class="font-bold text-slate-900 text-sm mt-0.5">Sin especificar</p>
+          </div>
+        </div>
+
+        <!-- RUTA -->
+        <div class="mb-6 space-y-2">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">RUTA Y RECORRIDO DEL SERVICIO</p>
+          <div class="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1.5">
+            <p><strong class="text-emerald-700">Origen:</strong> <span id="dispOrigin">Por definir</span></p>
+            <div id="dispWaypoints"></div>
+            <p><strong class="text-red-700">Destino:</strong> <span id="dispDestination">Por definir</span></p>
+          </div>
+        </div>
+
+        <!-- DESCRIPCIÓN -->
+        <div class="mb-6">
+          <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">DESCRIPCIÓN DEL SERVICIO</p>
+          <div id="dispServiceDesc" class="p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-800 leading-relaxed min-h-[60px]">
+            Servicio de transporte flete según requerimiento del cliente.
+          </div>
+        </div>
+
+        <!-- VALORES Y TOTALES -->
+        <div class="grid grid-cols-2 gap-6 items-end border-t-2 border-slate-200 pt-6">
+          <div class="text-xs space-y-1 text-slate-600">
+            <p><strong>Condiciones de Pago:</strong> <span id="dispPaymentTerms" class="text-slate-900 font-semibold">Crédito 30 Días</span></p>
+            <p><strong>Validez de Oferta:</strong> <span id="dispValidity">5 Días hábiles</span></p>
+          </div>
+
+          <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-right">
+            <div class="flex justify-between text-xs text-slate-600"><span>VALOR NETO:</span><span id="dispNetPrice" class="font-bold text-slate-900">$0 CLP</span></div>
+            <div class="flex justify-between text-xs text-slate-600"><span>I.V.A. (19%):</span><span id="dispIvaPrice" class="font-bold text-slate-900">$0 CLP</span></div>
+            <div class="flex justify-between text-base font-extrabold text-[#002B49] border-t border-slate-300 pt-2"><span>TOTAL BRUTO:</span><span id="dispGrossPrice">$0 CLP</span></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- BOTONES DE EXPORTACIÓN DIRECTA -->
+      <div class="max-w-4xl mx-auto flex flex-col sm:flex-row gap-3">
+        <button id="btnDownload" onclick="generateAndSavePDF(false)" class="flex-1 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow flex justify-center items-center gap-2">
+          📥 Descargar PDF Directo (Sin Impresión)
+        </button>
+        <button id="btnShare" onclick="generateAndSavePDF(true)" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shadow flex justify-center items-center gap-2">
+          📤 Compartir PDF (WhatsApp / iPhone)
+        </button>
+      </div>
+
+    </div>
+
+    <!-- PESTAÑA 3: HISTORIAL Y CLIENTES -->
+    <div id="tab3" class="hidden space-y-6">
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-base font-bold text-slate-900 mb-4">Historial de Cotizaciones (Nube ☁️)</h2>
+        <input type="search" placeholder="Buscar…" class="border rounded-lg p-2 mb-3 w-full text-sm" oninput="filterTable(this)"><div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b">
+                <th class="p-3">N°</th>
+                <th class="p-3">Cliente</th>
+                <th class="p-3">Ruta</th>
+                <th class="p-3">Total Bruto</th>
+                <th class="p-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-base font-bold text-slate-900 mb-4">Directorio de Clientes Frecuentes (Nube ☁️)</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+          <input id="newClientName" type="text" placeholder="Nombre / Razón Social" class="px-3 py-2 border rounded-lg text-sm" />
+          <input id="newClientRut" type="text" placeholder="RUT Cliente" class="px-3 py-2 border rounded-lg text-sm" />
+          <button onclick="saveNewClientToCloud()" class="py-2 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs shadow">
+            + Guardar Cliente en Nube
+          </button>
+        </div>
+
+        <input type="search" placeholder="Buscar…" class="border rounded-lg p-2 mb-3 w-full text-sm" oninput="filterTable(this)"><div class="overflow-x-auto">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 border-b">
+                <th class="p-3">Razón Social</th>
+                <th class="p-3">RUT</th>
+                <th class="p-3 text-right">Acción</th>
+              </tr>
+            </thead>
+            <tbody id="clientsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- LÓGICA JAVASCRIPT Y GENERADOR PDF GARANTIZADO -->
+  <script>
+    let waypoints = [], cloudHistoryData = {}, activeId = null, nextNum = '0001', busy = false, pdfBusy = false, legacy = null, savedDate = new Date().toISOString();
+    const $ = id => document.getElementById(id);
+    const fields = ['quoteNum','clientName','clientRut','origin','destination','serviceDesc','paymentTerms','validityDays','distanceKm','pricePerKm','efficiency','fuelPrice','maintKm','driverCost','tollsCost','manualNetPrice'];
+    const defaults = Object.fromEntries(fields.map(k=>[k,$(k).value]));
+    const status = msg => $('cloudStatus').textContent = msg;
+    const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const formatCLP = v => new Intl.NumberFormat('es-CL',{style:'currency',currency:'CLP',maximumFractionDigits:0}).format(v);
+    function draft(){try{localStorage.setItem('braco-draft-v2',JSON.stringify({values:Object.fromEntries(fields.map(k=>[k,$(k).value])),waypoints,activeId,savedDate,legacy}));}catch(e){console.warn(e);}}
+    function restore(){try{const d=JSON.parse(localStorage.getItem('braco-draft-v2'));if(!d)return;fields.forEach(k=>{if(d.values?.[k]!=null)$(k).value=d.values[k]});waypoints=Array.isArray(d.waypoints)?d.waypoints:[];activeId=d.activeId||null;savedDate=d.savedDate||savedDate;legacy=d.legacy||null;}catch(e){console.warn(e);}}
+    function cloudError(e){console.error(e);status('Error de Firebase: '+(e.code||e.message));}
+    function initCloudSync(){if(!db){status('Firebase no disponible');return;}
+      db.collection('config').doc('logo').onSnapshot(d=>{if(d.exists&&d.data().url){$('headerLogo').src=d.data().url;$('paperLogo').src=d.data().url;}},cloudError);
+      db.collection('config').doc('correlative').onSnapshot(d=>{if(d.exists)nextNum=String(d.data().num||'0001');if(!activeId&&!busy){$('quoteNum').value=nextNum;saveAndCalculate();}},cloudError);
+      db.collection('clients').onSnapshot(s=>{const t=$('clientsTableBody');t.replaceChildren();s.forEach(d=>{const c=d.data();const r=row(t,[c.name,c.rut]);action(r,'Usar',()=>selectClient(c.name,c.rut));action(r,'Eliminar',()=>deleteCloudDoc('clients',d.id));});},cloudError);
+      db.collection('history').orderBy('timestamp','desc').onSnapshot({includeMetadataChanges:true},s=>{status(s.metadata.fromCache?'Historial en caché; conexión no confirmada':'Historial sincronizado');const t=$('historyTableBody');t.replaceChildren();cloudHistoryData={};s.forEach(d=>{const q=d.data();cloudHistoryData[d.id]=q;const r=row(t,['N° '+q.num,q.client,q.route,q.gross]);action(r,'Ver',()=>viewHistoryQuote(d.id));action(r,'Descargar PDF',()=>downloadHistoryQuote(d.id));action(r,'Eliminar',()=>deleteCloudDoc('history',d.id));});},cloudError);
+    }
+    function row(t,values){const r=t.insertRow();r.className='border-b hover:bg-slate-50';values.forEach(v=>{const c=r.insertCell();c.className='p-3';c.textContent=v??'';});r.insertCell().className='p-3 text-right';return r;}
+    function action(r,label,fn){const b=document.createElement('button');b.textContent=label;b.className='px-2 py-1 m-1 bg-slate-100 text-blue-800 rounded font-semibold';b.onclick=fn;r.lastElementChild.append(b);}
+    function filterTable(input){const q=input.value.toLowerCase();input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q));}
+    async function handleLogoUpload(event){const f=event.target.files[0];if(!f)return;try{if(!db)throw Error('Firebase no disponible');if(!/^image\/(png|jpeg|webp|gif)$/.test(f.type))throw Error('Usa PNG, JPEG, WEBP o GIF');const u=URL.createObjectURL(f);try{const im=new Image();im.src=u;await im.decode();const scale=Math.min(1,800/im.width,400/im.height);const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);await db.collection('config').doc('logo').set({url:c.toDataURL('image/png')});}finally{URL.revokeObjectURL(u);}}catch(e){alert('No se pudo guardar el logo: '+e.message);}finally{event.target.value='';}}
+    function switchTab(num){[1,2,3].forEach(i=>{$('tab'+i).classList.toggle('hidden',i!==num);$('tabBtn'+i).className='px-4 py-2 text-xs font-semibold rounded-lg '+(i===num?'bg-blue-600 text-white':'text-slate-300');});}
+    function addWaypoint(){waypoints.push('');renderWaypoints();saveAndCalculate();}
+    function removeWaypoint(i){waypoints.splice(i,1);renderWaypoints();saveAndCalculate();}
+    function renderWaypoints(){$('waypointsList').innerHTML=waypoints.map((w,i)=>`<div class="flex gap-2"><input type="text" value="${esc(w)}" oninput="waypoints[${i}]=this.value;saveAndCalculate()" placeholder="Parada intermedia ${i+1}" class="flex-1 px-3 py-1.5 border rounded-lg text-xs"><button onclick="removeWaypoint(${i})" class="px-2 bg-red-100 rounded">X</button></div>`).join('');}
+    function calculate(){const ids=['distanceKm','pricePerKm','efficiency','fuelPrice','maintKm','driverCost','tollsCost'];const nums=ids.map(k=>$(k).value.trim()===''?NaN:Number($(k).value));const [km,rate,eff,fuel,maint,driver,tolls]=nums;const raw=$('manualNetPrice').value.trim(),manual=Number(raw);const valid=nums.every(n=>Number.isFinite(n)&&n>=0)&&eff>0&&(!raw||(Number.isFinite(manual)&&manual>=0));const fuelCost=km/eff*fuel,maintCost=km*maint,cost=fuelCost+maintCost+driver+tolls;const net=Math.round(raw?manual:km*rate),iva=Math.round(net*.19),gross=net+iva;const values={resFuelCost:fuelCost,resMaintCost:maintCost,resDriverTolls:driver+tolls,resTotalCost:cost,resProfit:net-cost,resNet:net,resIva:iva,resGross:gross,dispNetPrice:net,dispIvaPrice:iva,dispGrossPrice:gross};Object.entries(values).forEach(([k,v])=>$(k).textContent=valid&&!legacy?formatCLP(v):'—');if(legacy){$('dispGrossPrice').textContent=legacy.gross||'—';$('resGross').textContent=legacy.gross||'—';}return {valid:valid&&!legacy,net,iva,gross,cost};}
+    function saveAndCalculate(){const map={dispQuoteNum:'N° '+$('quoteNum').value,dispClientName:$('clientName').value||'Por definir',dispClientRut:$('clientRut').value||'Sin especificar',dispOrigin:$('origin').value||'Por definir',dispDestination:$('destination').value||'Por definir',dispServiceDesc:$('serviceDesc').value||'Servicio de transporte flete según requerimiento del cliente.',dispPaymentTerms:$('paymentTerms').value,dispValidity:$('validityDays').value,dispDate:'Fecha: '+(legacy?'No registrada':new Date(savedDate).toLocaleDateString('es-CL'))};Object.entries(map).forEach(([k,v])=>$(k).textContent=v);$('dispWaypoints').innerHTML=waypoints.map((w,i)=>w.trim()?`<p><strong class="text-amber-600">Parada ${i+1}:</strong> ${esc(w)}</p>`:'').join('');const result=calculate();draft();return result;}
+    function newQuote(){if(!confirm('¿Crear una nueva cotización? Se reemplazará el borrador actual.'))return;activeId=null;legacy=null;savedDate=new Date().toISOString();fields.forEach(k=>$(k).value=defaults[k]);$('quoteNum').value=nextNum;waypoints=[];renderWaypoints();saveAndCalculate();switchTab(1);}
+    function duplicateQuote(){if(legacy){alert('Completa los costos faltantes antes de guardar la copia.');}activeId=null;legacy=null;savedDate=new Date().toISOString();$('quoteNum').value=nextNum;saveAndCalculate();switchTab(1);}
+    async function saveQuoteToCloud(){if(busy)return;if(!db)return alert('Firebase no disponible');const calc=saveAndCalculate();if(!calc.valid)return alert('Revisa los valores numéricos. Las cotizaciones antiguas incompletas deben duplicarse y completarse.');if(!$('clientName').value.trim())return alert('Ingresa el cliente');busy=true;$('saveCloudBtn').disabled=true;const vals=Object.fromEntries(fields.map(k=>[k,$(k).value]));const wp=[...waypoints];const date=savedDate;try{const ref=activeId?db.collection('history').doc(activeId):db.collection('history').doc();const counter=db.collection('config').doc('correlative');const num=await db.runTransaction(async tx=>{let n;if(activeId){const old=await tx.get(ref);if(!old.exists)throw Error('Cotización eliminada');n=old.data().num;}else{const c=await tx.get(counter);const current=Number(c.exists?c.data().num:1);if(!Number.isSafeInteger(current)||current<1)throw Error('Correlativo inválido');n=String(current).padStart(4,'0');tx.set(counter,{num:String(current+1).padStart(4,'0')},{merge:true});}tx.set(ref,{num:n,client:vals.clientName,clientRut:vals.clientRut,origin:vals.origin,dest:vals.destination,waypoints:wp,serviceDesc:vals.serviceDesc,paymentTerms:vals.paymentTerms,validityDays:vals.validityDays,km:vals.distanceKm,rate:vals.pricePerKm,gross:formatCLP(calc.gross),net:calc.net,iva:calc.iva,grossValue:calc.gross,values:{...vals,quoteNum:n},date,route:vals.origin+' -> '+vals.destination,timestamp:firebase.firestore.FieldValue.serverTimestamp()},{merge:true});return n;});activeId=ref.id;$('quoteNum').value=num;saveAndCalculate();alert('Cotización N° '+num+' guardada correctamente.');}catch(e){cloudError(e);alert('No se pudo confirmar el guardado: '+e.message);}finally{busy=false;$('saveCloudBtn').disabled=false;}}
+    function viewHistoryQuote(id){const q=cloudHistoryData[id];if(!q)return;activeId=id;legacy=q.values?null:q;savedDate=q.date||new Date().toISOString();const old={quoteNum:q.num,clientName:q.client,clientRut:q.clientRut,origin:q.origin,destination:q.dest,serviceDesc:q.serviceDesc,paymentTerms:q.paymentTerms,validityDays:q.validityDays,distanceKm:q.km,pricePerKm:q.rate};fields.forEach(k=>$(k).value=(q.values||old)[k]??(legacy&&['efficiency','fuelPrice','maintKm','driverCost','tollsCost'].includes(k)?'':defaults[k]));waypoints=Array.isArray(q.waypoints)?[...q.waypoints]:[];renderWaypoints();saveAndCalculate();switchTab(2);if(legacy)alert('Registro antiguo: solo se conserva el total bruto original. No se pueden recuperar los costos o la fecha que no fueron guardados.');}
+    async function saveNewClientToCloud(){const name=$('newClientName').value.trim(),rut=$('newClientRut').value.trim();if(!name)return alert('Ingresa el nombre');try{if(!db)throw Error('Firebase no disponible');const key=(rut.replace(/[^0-9kK]/g,'').toUpperCase()||name.toLowerCase());await db.collection('clients').doc('v2_'+encodeURIComponent(key)).set({name,rut},{merge:true});$('newClientName').value='';$('newClientRut').value='';}catch(e){alert('No se pudo guardar: '+e.message);}}
+    function selectClient(name,rut){$('clientName').value=name||'';$('clientRut').value=rut||'';saveAndCalculate();switchTab(1);}
+    async function deleteCloudDoc(col,id){if(!confirm('¿Eliminar este registro definitivamente?'))return;try{await db.collection(col).doc(id).delete();if(col==='history'&&activeId===id){activeId=null;legacy=null;saveAndCalculate();}}catch(e){alert('No se pudo eliminar: '+e.message);}}
+    function historyPaper(q){
+      const paper=$('quotePaper').cloneNode(true);
+      const set=(id,value)=>{paper.querySelector('#'+id).textContent=value??'—';};
+      const v=q.values||{};
+      const pick=(key,old)=>v[key]??q[old]??'';
+      set('dispQuoteNum','N° '+(q.num??'—'));
+      set('dispClientName',pick('clientName','client')||'No registrado');
+      set('dispClientRut',pick('clientRut','clientRut')||'No registrado');
+      set('dispOrigin',pick('origin','origin')||'No registrado');
+      set('dispDestination',pick('destination','dest')||'No registrado');
+      set('dispServiceDesc',pick('serviceDesc','serviceDesc')||'No registrada');
+      set('dispPaymentTerms',pick('paymentTerms','paymentTerms')||'No registrada');
+      set('dispValidity',pick('validityDays','validityDays')||'No registrada');
+      const date=q.date?new Date(q.date):q.timestamp?.toDate?.();
+      set('dispDate',date&&!isNaN(date.getTime())?(q.date?'Fecha: ':'Fecha de registro: ')+date.toLocaleDateString('es-CL'):'Fecha no registrada');
+      const wp=paper.querySelector('#dispWaypoints');wp.replaceChildren();
+      (Array.isArray(q.waypoints)?q.waypoints:[]).forEach((w,i)=>{if(String(w??'').trim()){const line=document.createElement('p');line.textContent='Parada '+(i+1)+': '+w;wp.append(line);}});
+      const money=x=>typeof x==='number'&&Number.isFinite(x)?formatCLP(x):'No registrado';
+      set('dispNetPrice',money(q.net));set('dispIvaPrice',money(q.iva));
+      set('dispGrossPrice',typeof q.grossValue==='number'?money(q.grossValue):q.gross||'No registrado');
+      if(typeof q.net!=='number'||typeof q.iva!=='number'){
+        const note=document.createElement('p');note.className='text-xs text-slate-600 mt-4';note.textContent='Registro histórico: el desglose neto/IVA no está completo en la base de datos. Se conserva el total bruto registrado. PDF reconstruido, no copia del original.';paper.append(note);
+      }
+      return paper;
+    }
+    async function downloadHistoryQuote(id){
+      const q=cloudHistoryData[id];if(!q)return alert('No se encontró la cotización.');
+      await renderQuotePDF(historyPaper(q),q.num,false);
+    }
+    async function generateAndSavePDF(share=false){
+      if(pdfBusy)return;
+      if(legacy)return renderQuotePDF(historyPaper(legacy),legacy.num,share);
+      if(!saveAndCalculate().valid)return alert('No se puede emitir un PDF con valores incompletos o inválidos.');
+      switchTab(2);return renderQuotePDF($('quotePaper'),$('quoteNum').value,share);
+    }
+    async function renderQuotePDF(source,num,share=false){if(pdfBusy)return;pdfBusy=true;let temp;const buttons=[$('btnDownload'),$('btnShare')];buttons.forEach(b=>b.disabled=true);try{if(!window.html2canvas||!window.jspdf)throw Error('Bibliotecas PDF no disponibles');num=String(num||'0001');const name=`Cotizacion_Braco_N${num.replace(/[^\w-]/g,'_')}.pdf`;temp=document.createElement('div');temp.style.cssText='position:absolute;left:0;top:0;width:800px;z-index:-1;background:white;pointer-events:none';const clone=source.cloneNode(true);clone.style.cssText='width:800px;max-width:none;margin:0;padding:40px;border:0;border-radius:0;box-shadow:none;overflow-wrap:anywhere';temp.append(clone);document.body.append(temp);await document.fonts?.ready;await Promise.all([...clone.querySelectorAll('img')].map(async im=>{try{await im.decode();}catch(e){im.remove();}}));const canvas=await html2canvas(clone,{scale:2,useCORS:true,logging:false,windowWidth:900,backgroundColor:'#fff'});const pdf=new window.jspdf.jsPDF('p','mm','a4');const w=190,h=277;const scale=w/canvas.width;const pagePx=Math.floor(h/scale);for(let y=0;y<canvas.height;y+=pagePx){if(y)pdf.addPage();const part=document.createElement('canvas');part.width=canvas.width;part.height=Math.min(pagePx,canvas.height-y);part.getContext('2d').drawImage(canvas,0,y,part.width,part.height,0,0,part.width,part.height);pdf.addImage(part.toDataURL('image/jpeg',.95),'JPEG',10,10,w,part.height*scale);}if(share){const file=new File([pdf.output('blob')],name,{type:'application/pdf'});if(navigator.share&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],title:'Cotización N° '+num});return;}catch(e){if(e.name==='AbortError')return;}}}pdf.save(name);}catch(e){console.error(e);alert('No se pudo generar el PDF: '+e.message);}finally{temp?.remove();pdfBusy=false;buttons.forEach(b=>b.disabled=false);}}
+    $('quoteNum').readOnly=true;
+    document.querySelectorAll('input[type=number]').forEach(el=>el.min=el.id==='efficiency'?'0.01':'0');
+    restore();renderWaypoints();saveAndCalculate();initCloudSync();
+  </script>
+</body>
+</html>
